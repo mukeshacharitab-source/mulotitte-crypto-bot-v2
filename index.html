@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080d18"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.svg">
+<title>MULOITTE Crypto Bot</title>
+<style>
+:root{color-scheme:dark;--bg:#080d18;--panel:#111a2a;--line:#23324a;--muted:#8ea0ba;--cyan:#38d6ff;--green:#35d49a;--red:#ff637d}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% 0,#15294a 0,transparent 35%),var(--bg);color:#eef5ff;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;justify-content:space-between;padding:20px 2px 16px}h1{font-size:19px;letter-spacing:1.5px;margin:0}small,.muted{color:var(--muted)}.pill{border:1px solid #27536a;color:var(--cyan);border-radius:30px;padding:6px 10px;font-size:11px}
+main{max-width:900px;margin:auto}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card{background:linear-gradient(145deg,#142139,#0e1727);border:1px solid var(--line);border-radius:16px;padding:15px;margin-bottom:11px;box-shadow:0 12px 32px #0003}.wide{grid-column:1/-1}.eyebrow{font-size:11px;color:var(--muted);letter-spacing:1px}.price{font-size:27px;font-weight:700;margin:8px 0}.up{color:var(--green)}.down{color:var(--red)}.signal{font-size:21px;font-weight:750;margin-top:8px}.row{display:flex;justify-content:space-between;align-items:center;gap:10px}.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}button{background:#17314b;border:1px solid #2c5575;color:#effaff;padding:12px 15px;border-radius:11px;font-weight:650;font-size:14px}button.primary{background:linear-gradient(110deg,#087ca8,#2456a8);border:0}button.danger{background:#4a1d31;border-color:#73304a}button:disabled{opacity:.45}input,select{width:100%;background:#091321;color:white;border:1px solid var(--line);border-radius:9px;padding:11px;margin-top:6px;font-size:16px}.field{margin:10px 0}.chart{height:180px;width:100%;display:block;background:#0a1422;border-radius:10px;margin-top:10px}.notice{font-size:12px;line-height:1.5;color:#b8c6d8}.trade{padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}footer{text-align:center;color:#64758e;font-size:11px;padding:18px}
+@media(min-width:700px){body{padding-left:28px;padding-right:28px}.grid{grid-template-columns:repeat(4,minmax(0,1fr))}.wide{grid-column:span 2}.card{padding:18px}}
+</style></head>
+<body><main>
+<header><div><h1>MULOITTE <span style="color:var(--cyan)">CRYPTO</span></h1><small>PREMIUM TRADING TERMINAL</small></div><span class="pill" id="status">CONNECTING</span></header>
+<section class="grid">
+<div class="card"><div class="eyebrow">BTCUSD · LIVE MARK PRICE</div><div class="price" id="price">—</div><small id="updated">Waiting for market data</small></div>
+<div class="card"><div class="eyebrow">MARKET SIGNAL</div><div class="signal" id="signal">WAIT</div><small id="reason">Loading candles…</small></div>
+<div class="card"><div class="eyebrow">EMA 9</div><div class="price" id="ema9">—</div></div>
+<div class="card"><div class="eyebrow">EMA 21</div><div class="price" id="ema21">—</div></div>
+<div class="card wide"><div class="row"><b>BTCUSD Market</b><small class="muted">Recent price movement</small></div><canvas id="chart" class="chart"></canvas></div>
+<div class="card wide"><div class="row"><b>Paper Trading Controls</b><span class="pill">SIMULATION ONLY</span></div>
+<div class="field"><label class="eyebrow">LOTS (MANUAL)</label><input id="lots" type="number" min="1" max="5" value="1"></div>
+<div class="field"><label class="eyebrow">TAKE PROFIT (USD MOVE)</label><input id="tp" type="number" min="1" value="100"></div>
+<div class="field"><label class="eyebrow">STOP LOSS (USD MOVE)</label><input id="sl" type="number" min="1" value="50"></div>
+<div class="btns"><button class="primary" id="start">Start paper bot</button><button class="danger" id="stop" disabled>Stop</button><button id="manualLong">Simulate LONG</button><button id="manualShort">Simulate SHORT</button></div>
+<p class="notice" id="botstate">Paper bot stopped. No real orders will be placed.</p></div>
+<div class="card wide"><div class="row"><b>Paper Trade History</b><button id="clear">Clear</button></div><div id="history" class="muted" style="margin-top:10px">No paper trades yet.</div></div>
+</section>
+<div class="card notice"><b>Important risk notice</b><br>This is an educational paper-trading app. It does not place real orders, does not connect authenticated Delta accounts, and does not calculate actual contract margin, fees, funding or liquidation. Signals are not financial advice. Market data requires internet access.</div>
+<footer>MULOITTE TECHNOLOGIES · Technology Meets Creativity.</footer>
+</main>
+<script>
+const API='https://api.india.delta.exchange';
+let candles=[],running=false,timer=null,history=JSON.parse(localStorage.getItem('muloitte_history')||'[]'),position=null;
+const $=id=>document.getElementById(id);
+function ema(a,p){if(!a.length)return 0;let k=2/(p+1),v=a[0];for(let i=1;i<a.length;i++)v=a[i]*k+v*(1-k);return v}
+function draw(){let c=$('chart'),ctx=c.getContext('2d'),w=c.clientWidth,h=c.clientHeight,dpr=devicePixelRatio||1;c.width=w*dpr;c.height=h*dpr;ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);if(!candles.length)return;let vals=candles.map(x=>x.close),lo=Math.min(...vals),hi=Math.max(...vals),pad=12;ctx.strokeStyle='#24364e';ctx.lineWidth=1;for(let i=1;i<4;i++){let y=i*h/4;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}ctx.strokeStyle='#38d6ff';ctx.lineWidth=2;ctx.beginPath();vals.forEach((v,i)=>{let x=pad+i*(w-2*pad)/Math.max(1,vals.length-1),y=h-pad-(v-lo)/(hi-lo||1)*(h-2*pad);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()}
+function renderHistory(){ $('history').innerHTML=history.length?history.slice().reverse().slice(0,12).map(t=>`<div class="trade"><b>${t.side}</b> · ${t.entry.toFixed(2)} → ${t.exit? t.exit.toFixed(2):'OPEN'} <span class="${t.pnl>=0?'up':'down'}">${t.pnl===null?'':t.pnl.toFixed(2)+' USD (sim.)'}</span></div>`).join(''):'No paper trades yet.';localStorage.setItem('muloitte_history',JSON.stringify(history))}
+async function refresh(){try{let r=await fetch(API+'/v2/tickers/BTCUSD');if(!r.ok)throw Error('Ticker HTTP '+r.status);let j=await r.json(),t=j.result||j,px=Number(t.mark_price||t.close||t.last_price);if(!px)throw Error('Price unavailable');$('price').textContent='$'+px.toLocaleString('en-US',{maximumFractionDigits:2});$('status').textContent='LIVE DATA';$('updated').textContent='Updated '+new Date().toLocaleTimeString();let end=Math.floor(Date.now()/1000),start=end-60*60*8;let cr=await fetch(API+'/v2/history/candles?symbol=BTCUSD&resolution=5m&start='+start+'&end='+end);if(cr.ok){let cj=await cr.json(),arr=cj.result||[];candles=arr.map(x=>({close:Number(x.close),time:x.time})).filter(x=>x.close>0);if(candles.length){let closes=candles.map(x=>x.close),a=ema(closes.slice(-40),9),b=ema(closes.slice(-60),21);$('ema9').textContent=a.toFixed(2);$('ema21').textContent=b.toFixed(2);let sig=a>b?'BULLISH BIAS':a<b?'BEARISH BIAS':'WAIT';$('signal').textContent=sig;$('signal').className='signal '+(a>b?'up':a<b?'down':'');$('reason').textContent='EMA trend indication only · not an entry guarantee';draw();if(running&&!position&&a>b)openPaper('LONG',px);else if(running&&!position&&a<b)openPaper('SHORT',px)}}}catch(e){$('status').textContent='DATA UNAVAILABLE';$('updated').textContent='Check internet or API access';$('reason').textContent='Could not load market data';}}
+function openPaper(side,px){let lots=Math.max(1,Math.min(5,Number($('lots').value)||1));position={side,entry:px,lots};history.push({side,entry:px,exit:null,pnl:null,lots});renderHistory();$('botstate').textContent=`Paper ${side} opened at $${px.toFixed(2)} · ${lots} lot(s) (illustrative only).`}
+function closePaper(px){if(!position)return;let diff=(px-position.entry)*(position.side==='LONG'?1:-1),pnl=diff*position.lots;let t=history[history.length-1];t.exit=px;t.pnl=pnl;position=null;renderHistory();$('botstate').textContent=`Paper position closed. Simulated P/L: $${pnl.toFixed(2)} (not exchange P/L).`}
+function start(){if(running)return;running=true;$('start').disabled=true;$('stop').disabled=false;$('botstate').textContent='Paper signal monitoring active while this page remains open.';timer=setInterval(refresh,10000);refresh()}
+function stop(){running=false;clearInterval(timer);$('start').disabled=false;$('stop').disabled=true;$('botstate').textContent='Paper bot stopped. Any open simulated position remains open.'}
+$('start').onclick=start;$('stop').onclick=stop;$('manualLong').onclick=()=>{if(position)return alert('Close current simulated position first.');let p=Number($('price').textContent.replace(/[$,]/g,''));if(p)openPaper('LONG',p)};$('manualShort').onclick=()=>{if(position)return alert('Close current simulated position first.');let p=Number($('price').textContent.replace(/[$,]/g,''));if(p)openPaper('SHORT',p)};$('clear').onclick=()=>{history=[];renderHistory()};refresh();renderHistory();setInterval(refresh,30000);
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+</script></body></html>
